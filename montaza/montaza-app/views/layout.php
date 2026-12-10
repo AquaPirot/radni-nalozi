@@ -2,24 +2,30 @@
 /** @var string $content  @var string $title */
 $u   = current_user();
 $tab = $tab ?? '';
-$nav = [
-    ['projekti', 'Projekti', 'projekti', []],
-    ['montaze',  'Montaže',  'plan',     []],
-    ['izvestaj', 'Izveštaj', 'izvestaj', []],
+$focus = !empty($focus); // forma: bez tabova
+$nav = $focus ? [] : [
+    ['projekti', 'Projekti', 'projekti'],
+    ['montaze',  'Montaže',  'plan'],
+    ['izvestaj', 'Izveštaj', 'izvestaj'],
 ];
-$nav = array_values(array_filter($nav, fn($n) => !$n[3] || ($u && in_array($u['role'], $n[3], true))));
-$focus = !empty($focus); // forma: bez donjeg menija i bez podešavanja/odjave
-if ($focus) {
-    $nav = [];
+$activeCount = $u ? (int) q_val("SELECT COUNT(*) FROM projects WHERE status = 'aktivan'") : 0;
+$tabsHtml = '';
+if ($nav) {
+    $tabsHtml = '<nav class="tabs" aria-label="Glavni meni">';
+    foreach ($nav as [$key, $label, $ic]) {
+        $tabsHtml .= '<a href="' . e(url($key)) . '" class="' . ($tab === $key ? 'on' : '') . '"' . ($tab === $key ? ' aria-current="page"' : '') . '>' . icon($ic, 18) . e($label) . '</a>';
+    }
+    $tabsHtml .= '</nav>';
 }
+// Strana sa svojim „hero" delom stavlja <!--tabs--> gde tabovi idu (ispod hero-a); ostale dobijaju tabove na vrhu.
+$hasMarker = str_contains($content, '<!--tabs-->');
 ?>
 <!doctype html>
-<html lang="sr" data-theme="dark">
+<html lang="sr">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#0E0F11">
-    <script>(function(){var t='dark';try{t=localStorage.getItem('mz-theme')||'dark'}catch(e){}document.documentElement.setAttribute('data-theme',t)})()</script>
+    <meta name="theme-color" content="#0F172A">
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/icons/favicon-32.png">
     <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
@@ -33,27 +39,25 @@ if ($focus) {
     <title><?= e($title ?? 'Montaža') ?> — AG GROUP</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="<?= e(asset('css/montaza.css')) ?>">
 </head>
 <body>
-<div class="app<?= count($nav) > 1 ? ' has-nav' : '' ?>">
-    <?php if (empty($hideTop)): ?>
-    <div class="eyebrow top-eyebrow"><?= e($eyebrow ?? 'AG GROUP · REALIZACIJA') ?></div>
-    <header class="top">
-        <h1 class="h1"><?= e($title ?? '') ?></h1>
-        <div class="top-actions">
-            <?= $topExtra ?? '' ?>
+<header class="appbar">
+    <div class="wrap appbar-in">
+        <a class="brand" href="<?= e(url()) ?>">
+            <span class="brand-ic"><img src="/assets/icons/icon-192.png" alt=""></span>
+            <span><strong>Montaža</strong><small>AG GROUP · projekti i montaže</small></span>
+        </a>
+        <div class="appbar-right">
+            <?php if ($u): ?><span class="appbar-pill"><i></i><?= $activeCount ?> <?= $activeCount === 1 ? 'aktivan' : 'aktivnih' ?></span><?php endif; ?>
+            <?= $focus ? ($topExtra ?? '') : '' ?>
             <?php if (!$focus && $u): ?>
             <details class="menu" data-menu>
                 <summary class="icon-btn avatar" aria-label="Meni — <?= e($u['name']) ?>"><span><?= e(mb_strtoupper(mb_substr($u['name'], 0, 1))) ?></span><i class="push-dot" data-push-dot hidden></i></summary>
                 <div class="menu-panel" role="menu">
                     <div class="menu-who"><strong><?= e($u['name']) ?></strong><span><?= e(ROLE_LABELS[$u['role']] ?? $u['role']) ?></span></div>
                     <button class="menu-row" type="button" data-push-toggle hidden><?= icon('bell', 20) ?><span>Obaveštenja</span><em data-push-state>isključena</em></button>
-                    <div class="menu-row static"><?= icon('sun', 20) ?><span>Tema</span></div>
-                    <div class="theme-seg" role="group" aria-label="Tema">
-                        <button type="button" data-theme-set="dark">Tamna</button><button type="button" data-theme-set="light">Svetla</button><button type="button" data-theme-set="system">Kao telefon</button>
-                    </div>
                     <?php if ($u['role'] === 'vlasnik'): ?>
                         <a class="menu-row<?= $tab === 'podesavanja' ? ' on' : '' ?>" href="<?= e(url('podesavanja')) ?>"><?= icon('podesavanja', 20) ?><span>Podešavanja</span></a>
                     <?php endif; ?>
@@ -65,19 +69,21 @@ if ($focus) {
             </details>
             <?php endif; ?>
         </div>
-    </header>
-    <?php endif; ?>
+    </div>
+</header>
 
-    <?php if (!$focus && empty($hideTop)): ?>
+<div class="wrap">
+<main class="page">
+    <?php if (!$focus): ?>
     <div class="push-banner" data-install-banner hidden>
-        <div><strong>Instaliraj Montažu kao aplikaciju</strong><span class="small muted" data-install-text>Ikonica u spisku aplikacija, otvara se bez adresne trake — kao prava aplikacija.</span></div>
+        <div><strong>Instaliraj Montažu kao aplikaciju</strong><span class="small muted" data-install-text>Ikonica na telefonu, otvara se bez adresne trake.</span></div>
         <div class="btn-row">
             <button class="btn primary sm" type="button" data-install-go><?= icon('download', 18) ?>Instaliraj</button>
             <button class="btn ghost sm" type="button" data-install-dismiss>Ne sada</button>
         </div>
     </div>
     <div class="push-banner" data-push-banner hidden>
-        <div><strong>Obaveštenja na ovom telefonu</strong><span class="small muted" data-push-banner-text>Zastoji, nove montaže, zadaci — odmah na ekranu telefona.</span></div>
+        <div><strong>Obaveštenja na ovom telefonu</strong><span class="small muted" data-push-banner-text>Nove montaže, zastoji i komentari — odmah na ekranu.</span></div>
         <div class="btn-row">
             <button class="btn primary sm" type="button" data-push-enable><?= icon('bell', 18) ?>Uključi</button>
             <button class="btn ghost sm" type="button" data-push-dismiss>Ne sada</button>
@@ -89,20 +95,16 @@ if ($focus) {
         <div class="alert <?= e($fl['type']) ?>"><?= e($fl['msg']) ?></div>
     <?php endforeach; ?>
 
-    <main class="main">
-        <?= $content ?>
-    </main>
-
-    <?php if (count($nav) > 1): ?>
-    <nav class="bottom-nav" aria-label="Glavni meni">
-        <div class="side-brand">AG GROUP<strong>Montaža</strong></div>
-        <?php foreach ($nav as [$key, $label, $ic]): ?>
-            <a href="<?= e(url($key)) ?>" class="<?= $tab === $key ? 'on' : '' ?>"<?= $tab === $key ? ' aria-current="page"' : '' ?>>
-                <span class="nav-ic"><?= icon($ic, 24) ?></span><span><?= e($label) ?></span>
-            </a>
-        <?php endforeach; ?>
-    </nav>
+    <?php if (empty($hero)): ?>
+        <?php if (!$hasMarker && $tabsHtml): ?><?= $tabsHtml ?><?php endif; ?>
+        <div class="page-head">
+            <div><?php if (!empty($eyebrow)): ?><div class="eyebrow"><?= e($eyebrow) ?></div><?php endif; ?><h1 class="h1"><?= e($title ?? '') ?></h1></div>
+            <?php if (!$focus && !empty($topExtra)): ?><div class="page-head-actions"><?= $topExtra ?></div><?php endif; ?>
+        </div>
     <?php endif; ?>
+
+    <?= $hasMarker ? str_replace('<!--tabs-->', $tabsHtml, $content) : $content ?>
+</main>
 </div>
 <script src="<?= e(asset('js/montaza.js')) ?>" defer></script>
 </body>

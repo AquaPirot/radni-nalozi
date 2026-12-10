@@ -1,6 +1,6 @@
 // MONTAŽA — service worker: samo ikonica + keš statike (offline rad nije cilj v1).
 // Stranice uvek idu na mrežu (podaci moraju biti sveži); bez mreže → offline.html.
-const CACHE = 'montaza-v5';
+const CACHE = 'montaza-v6';
 // Samo ono što treba stranici „nema veze". CSS/JS stranice dolaze sa ?v=… (verzija fajla),
 // pa se u keš traže po PUNOJ adresi — nova verzija nikad ne dobije stari fajl.
 const STATIC = [

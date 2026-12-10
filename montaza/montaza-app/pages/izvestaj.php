@@ -18,6 +18,7 @@ if (!empty($_GET['print'])) {
 view('izvestaj', $data + [
     'title' => 'Izveštaj',
     'tab'   => 'izvestaj',
+    'hero'  => true,
     'user'  => $user,
     'prevM' => $start->modify('-1 month')->format('Y-m'),
     'nextM' => $end->format('Y-m'),

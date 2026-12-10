@@ -219,21 +219,6 @@
         if (form) gate(form);
     });
 
-    // ══ Tema: tamna / svetla / kao telefon (pamti se na ovom uređaju) ══
-    function applyTheme(t) {
-        document.documentElement.setAttribute('data-theme', t);
-        const light = t === 'light' || (t === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches);
-        const meta = document.querySelector('meta[name=theme-color]');
-        if (meta) meta.content = light ? '#F3F4F1' : '#0E0F11';
-        document.querySelectorAll('[data-theme-set]').forEach((b) => b.classList.toggle('on', b.dataset.themeSet === t));
-    }
-    applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
-    document.querySelectorAll('[data-theme-set]').forEach((b) => b.addEventListener('click', () => {
-        try { localStorage.setItem('mz-theme', b.dataset.themeSet); } catch (_) {}
-        applyTheme(b.dataset.themeSet);
-    }));
-    window.matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => applyTheme(document.documentElement.getAttribute('data-theme') || 'dark'));
-
     // ══ Meni u zaglavlju: zatvara se klikom van njega ili na Esc ══
     document.addEventListener('click', (e) => {
         document.querySelectorAll('details[data-menu][open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; });

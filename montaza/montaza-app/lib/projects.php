@@ -349,27 +349,87 @@ function tel_url(array $p): string
 
 // ── Kartica projekta (spisak) ───────────────────────────────
 
+/** Boja kartice: zeleno spremno/završeno, crveno zastoj/kasni, plavo u radu, narandžasto čeka proizvodnju, ljubičasto reklamacija. */
+function project_color(array $b): string
+{
+    [, $cls] = status_line($b);
+    if ($b['p']['status'] === 'zavrsen') {
+        return 'green';
+    }
+    if ($cls === 'warn' || install_late($b)) {
+        return 'red';
+    }
+    if ($b['p']['type'] === 'reklamacija') {
+        return 'violet';
+    }
+    return ['ok' => 'green', 'info' => 'blue', 'live' => 'blue'][$cls] ?? 'orange';
+}
+
+/** Oznake stavki: zeleno urađeno, plavo u radu, sivo čeka (bez montaže — ona je desno, sa datumom). */
+function item_chips(array $items): string
+{
+    $h = '';
+    foreach ($items as $i) {
+        if (item_is_field($i['kind'])) {
+            continue;
+        }
+        if ($i['kind'] === 'nalog') {
+            if ($i['status'] !== 'zavrseno') {
+                $h .= '<span class="chip">' . icon('file', 14) . 'Nalog fali</span>';
+            }
+            continue;
+        }
+        $h .= match ($i['status']) {
+            'zavrseno' => '<span class="chip green">✓ ' . e(item_label($i)) . '</span>',
+            'u_toku'   => '<span class="chip blue">● ' . e(item_label($i)) . '</span>',
+            'zastoj'   => '<span class="chip red">' . e(item_label($i)) . '</span>',
+            default    => '<span class="chip">' . e(item_label($i)) . '</span>',
+        };
+    }
+    return $h;
+}
+
+/** Desna strana kartice: dan i vreme montaže. */
+function when_block(array $b): string
+{
+    $p = $b['p'];
+    if ($p['status'] === 'zavrsen') {
+        return '<div class="row-when"><strong class="ok">Završeno</strong><span>' . e(fmt_dm(substr((string) $p['completed_at'], 0, 10))) . '</span></div>';
+    }
+    $what = $p['type'] === 'reklamacija' ? 'izlazak' : 'montaža';
+    if (!$p['install_date']) {
+        return '<div class="row-when"><strong class="muted">Bez datuma</strong><span>' . $what . '</span></div>';
+    }
+    $late = install_late($b);
+    $when = install_when($p);
+    $cls = $late ? 'late' : (str_starts_with($when, 'danas') ? 'today' : (str_starts_with($when, 'sutra') ? 'tomorrow' : ''));
+    $d = new DateTimeImmutable($p['install_date']);
+    $day = $cls === 'today' ? 'Danas' : ($cls === 'tomorrow' ? 'Sutra' : ['ned', 'pon', 'uto', 'sre', 'čet', 'pet', 'sub'][(int) $d->format('w')] . ' ' . $d->format('j.n.'));
+    return '<div class="row-when ' . $cls . '"><strong>' . e($day) . '</strong><span>' . ($p['install_time'] ? 'u ' . e(substr((string) $p['install_time'], 0, 5)) . ' · ' : '') . ($late ? 'kasni ' . $late . ' d' : $what) . '</span></div>';
+}
+
 function project_card(array $b): string
 {
     $p = $b['p'];
     [$line, $cls] = status_line($b);
-    $late = install_late($b);
-    $steps = '';
-    foreach ($b['items'] as $i) {
-        $c = match ($i['status']) { 'zavrseno' => 'done', 'u_toku' => 'live', 'zastoj' => 'warn', default => '' };
-        $steps .= '<span class="' . $c . '" title="' . e(item_label($i) . ': ' . ITEM_STATUS[$i['status']]) . '"></span>';
+    $sub = implode(' · ', array_filter([address_text($p), $p['phone']]));
+    $chips = item_chips($b['items']);
+    if ($b['stop']) {
+        $chips = '<span class="chip red">' . icon('alert', 14) . 'Zastoj: ' . e(short_desc($b['stop']['note'], 40)) . '</span>' . $chips;
+    } elseif ($p['status'] === 'aktivan' && $cls === 'ok') {
+        $chips = '<span class="chip green">' . e($line) . '</span>' . $chips;
     }
-    $when = install_when($p);
-    $meta = $p['status'] === 'zavrsen' ? '' : ($when
-        ? '<span class="' . ($late ? 'warn' : (str_starts_with($when, 'danas') ? 'today' : (str_starts_with($when, 'sutra') ? 'tomorrow' : ''))) . '">' . icon('plan', 16) . ' ' . ($p['type'] === 'reklamacija' ? 'Izlazak ' : 'Montaža ') . e($when) . ($late ? ' — kasni ' . $late . ' d' : '') . '</span>'
-        : '<span class="muted">' . icon('plan', 16) . ' Montaža: datum nije određen</span>');
-    return '<a class="pcard st-' . ($late ? 'warn' : $cls) . '" href="' . e(url('projekat', ['id' => $p['id']])) . '">'
-        . '<div class="pcard-top"><div class="pcard-name"><strong>' . e($p['customer_name']) . '</strong>'
-        . ($p['type'] === 'reklamacija' ? '<span class="tag rekl">Reklamacija</span>' : '') . '</div>'
-        . ($b['nalog'] ? '<span class="muted small">' . icon('file', 16) . '</span>' : '') . '</div>'
-        . '<div class="pcard-sub">' . e(address_text($p)) . '</div>'
-        . '<div class="steps">' . $steps . '</div>'
-        . '<div class="pcard-foot"><span class="status ' . $cls . '"><i></i>' . e($line) . '</span></div>'
-        . ($meta !== '' ? '<div class="pcard-meta small">' . $meta . '</div>' : '')
-        . '</a>';
+    if ($p['type'] === 'reklamacija' && $p['description']) {
+        $chips .= '<span class="chip violet">' . e(short_desc($p['description'], 50)) . '</span>';
+    }
+    return '<div class="row-card b-' . project_color($b) . '">'
+        . '<div class="row-main">'
+        . '<a class="name row-link" href="' . e(url('projekat', ['id' => $p['id']])) . '">' . e($p['customer_name'])
+        . ($p['type'] === 'reklamacija' ? '<span class="chip violet">Reklamacija</span>' : '') . '</a>'
+        . ($sub !== '' ? '<div class="sub">' . e($sub) . '</div>' : '')
+        . ($chips !== '' ? '<div class="chips">' . $chips . '</div>' : '')
+        . '</div>'
+        . '<div class="row-side">' . when_block($b)
+        . ($b['nalog'] ? '<a class="btn sm" href="' . e(file_url($b['nalog'])) . '" target="_blank" rel="noopener">' . icon('file', 16) . 'Nalog</a>' : '')
+        . '</div></div>';
 }

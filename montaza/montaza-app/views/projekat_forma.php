@@ -2,7 +2,7 @@
 $err = fn(string $k) => isset($errors[$k]) ? '<div class="field-err">' . e($errors[$k]) . '</div>' : '';
 ?>
 <?php if ($errors): ?><div class="alert warn" role="alert">Proveri označena polja.</div><?php endif; ?>
-<form class="stack" method="post" action="<?= e($isNew ? url('novi') : url('izmeni', ['id' => $project['id']])) ?>" novalidate<?= $isNew ? ' data-autosave="novi-projekat"' : '' ?>>
+<form class="card stack" method="post" action="<?= e($isNew ? url('novi') : url('izmeni', ['id' => $project['id']])) ?>" novalidate<?= $isNew ? ' data-autosave="novi-projekat"' : '' ?>>
     <?= csrf_field() ?><?= once_field() ?>
 
     <div class="segctl" role="radiogroup" aria-label="Vrsta posla">

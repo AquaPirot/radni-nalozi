@@ -5,7 +5,7 @@ $tgOn = $token !== '';
 <?php foreach ($errors as $er): ?><div class="alert warn"><?= e($er) ?></div><?php endforeach; ?>
 
 <section class="stack">
-    <h2 class="h2">Korisnici</h2>
+    <div class="list-head"><h2>Korisnici</h2></div>
     <?php foreach ($users as $u): $self = (int) $u['id'] === (int) $user['id']; ?>
         <details class="rcard user-card<?= $u['active'] ? '' : ' off' ?>">
             <summary>
@@ -60,7 +60,7 @@ $tgOn = $token !== '';
     </details>
 </section>
 
-<form class="stack" method="post" action="<?= e(url('podesavanja')) ?>">
+<form class="card stack" method="post" action="<?= e(url('podesavanja')) ?>">
     <?= csrf_field() ?>
     <input type="hidden" name="action" value="settings">
     <h2 class="h2">Stavke koje se biraju u projektu</h2>

@@ -27,6 +27,7 @@ view('projekat', [
     'title'      => $p['customer_name'],
     'eyebrow'    => $p['code'] . ' · ' . mb_strtoupper(TYPE_LABELS[$p['type']] ?? ''),
     'tab'        => 'projekti',
+    'hero'       => true,
     'user'       => $user,
     'b'          => $b,
     'photos'     => $photos,

@@ -1,64 +1,66 @@
 <?php
 declare(strict_types=1);
 
-// Spisak projekata (?p=projekti&f=aktivni|zavrseni|reklamacije&q=…). Aktivni su grupisani po danu montaže.
+// Projekti: glavna kartica (aktivni, montaže ove nedelje), 4 kartice sa brojkama, filter, lista.
 
-$filters = ['aktivni' => 'Aktivni', 'reklamacije' => 'Reklamacije', 'zavrseni' => 'Završeni'];
-$f = isset($filters[$_GET['f'] ?? '']) ? $_GET['f'] : 'aktivni';
+$f = (string) ($_GET['f'] ?? 'aktivni');
 $search = trim((string) ($_GET['q'] ?? ''));
-
-$conds = [
-    'aktivni'     => "p.status = 'aktivan'",
-    'reklamacije' => "p.status = 'aktivan' AND p.type = 'reklamacija'",
-    'zavrseni'    => "p.status = 'zavrsen'",
-];
-$counts = [];
-foreach ($conds as $k => $c) {
-    $counts[$k] = (int) q_val("SELECT COUNT(*) FROM projects p WHERE $c");
-}
-$where = $conds[$f];
-$params = [];
-if ($search !== '') {
-    $where = "p.status <> 'otkazan' AND (p.customer_name LIKE ? OR p.city LIKE ? OR p.code LIKE ? OR p.address LIKE ? OR p.phone LIKE ?)";
-    $like = '%' . addcslashes($search, '%_\\') . '%';
-    $params = array_fill(0, 5, $like);
-}
-$order = $f === 'zavrseni' && $search === '' ? 'p.completed_at DESC' : 'p.install_date IS NULL, p.install_date, p.install_time, p.id';
-$bundles = bundle(q_all("SELECT p.* FROM projects p WHERE $where ORDER BY $order LIMIT 300", $params));
-
-$groups = [];
 $todayS = today()->format('Y-m-d');
-$sun = week_monday(today())->modify('+6 days')->format('Y-m-d');
-$nextSun = week_monday(today())->modify('+13 days')->format('Y-m-d');
-foreach ($bundles as $b) {
-    $p = $b['p'];
-    if ($p['status'] === 'zavrsen') {
-        $d = new DateTimeImmutable((string) $p['completed_at']);
-        [$key, $title] = [$d->format('Y-m'), mb_strtoupper(MONTHS_FULL[(int) $d->format('n')]) . ' ' . $d->format('Y')];
-    } elseif (install_late($b)) {
-        [$key, $title] = ['0', 'MONTAŽA KASNI'];
-    } elseif (!$p['install_date']) {
-        [$key, $title] = ['4', 'BEZ DATUMA MONTAŽE'];
-    } elseif ($p['install_date'] <= $sun) {
-        [$key, $title] = ['1', 'OVE NEDELJE'];
-    } elseif ($p['install_date'] <= $nextSun) {
-        [$key, $title] = ['2', 'SLEDEĆE NEDELJE'];
-    } else {
-        [$key, $title] = ['3', 'KASNIJE'];
-    }
-    $groups[$key] ??= ['title' => $title, 'items' => []];
-    $groups[$key]['items'][] = $b;
+$mon = week_monday(today());
+$sunS = $mon->modify('+6 days')->format('Y-m-d');
+
+$active = bundle(q_all("SELECT p.* FROM projects p WHERE p.status = 'aktivan' ORDER BY p.install_date IS NULL, p.install_date, p.install_time IS NULL, p.install_time, p.id"));
+$isReady = fn($b) => !$b['stop'] && !install_late($b) && $b['p']['type'] !== 'reklamacija' && ready_for_field($b['items']) && current_item($b['items']);
+$isProblem = fn($b) => (bool) $b['stop'] || install_late($b) > 0;
+$isWeek = fn($b) => $b['p']['install_date'] && $b['p']['install_date'] >= $todayS && $b['p']['install_date'] <= $sunS;
+$isProd = fn($b) => !$isReady($b) && !$isProblem($b) && $b['p']['type'] !== 'reklamacija';
+
+$groups = [
+    'aktivni'     => $active,
+    'spremno'     => array_filter($active, $isReady),
+    'problem'     => array_filter($active, $isProblem),
+    'proizvodnja' => array_filter($active, $isProd),
+    'nedelja'     => array_filter($active, $isWeek),
+    'reklamacije' => array_filter($active, fn($b) => $b['p']['type'] === 'reklamacija'),
+];
+$filters = ['aktivni' => 'Aktivni', 'spremno' => 'Spremno', 'problem' => 'Zastoj / kasni', 'proizvodnja' => 'U proizvodnji', 'nedelja' => 'Ove nedelje', 'reklamacije' => 'Reklamacije', 'zavrseni' => 'Završeni'];
+if (!isset($filters[$f])) {
+    $f = 'aktivni';
 }
-$f === 'zavrseni' && $search === '' ? krsort($groups) : ksort($groups);
+
+if ($search !== '') {
+    $like = '%' . addcslashes($search, '%_\\') . '%';
+    $list = bundle(q_all("SELECT p.* FROM projects p WHERE p.status <> 'otkazan' AND (p.customer_name LIKE ? OR p.city LIKE ? OR p.code LIKE ? OR p.address LIKE ? OR p.phone LIKE ?)
+                          ORDER BY p.status = 'aktivan' DESC, p.install_date IS NULL, p.install_date LIMIT 200", array_fill(0, 5, $like)));
+} elseif ($f === 'zavrseni') {
+    $list = bundle(q_all("SELECT p.* FROM projects p WHERE p.status = 'zavrsen' ORDER BY p.completed_at DESC LIMIT 200"));
+} else {
+    $list = $groups[$f];
+}
+// Kasne montaže na vrh
+if ($f !== 'zavrseni' && $search === '') {
+    uasort($list, fn($a, $b) => (install_late($b) <=> install_late($a)) ?: 0);
+}
+
+$next = null;
+foreach ($active as $b) {
+    if ($b['p']['install_date'] && $b['p']['install_date'] >= $todayS && array_filter($b['items'], fn($i) => item_is_field($i['kind']) && $i['status'] !== 'zavrseno')) {
+        $next = $b;
+        break;
+    }
+}
 
 view('projekti', [
     'title'    => 'Projekti',
     'tab'      => 'projekti',
+    'hero'     => true,
     'user'     => $user,
     'f'        => $f,
     'filters'  => $filters,
-    'counts'   => $counts,
+    'counts'   => array_map('count', $groups) + ['zavrseni' => (int) q_val("SELECT COUNT(*) FROM projects WHERE status = 'zavrsen'")],
     'search'   => $search,
-    'groups'   => $groups,
-    'topExtra' => '<button class="icon-btn" type="button" data-toggle="#search-row" aria-label="Pretraga">' . icon('search') . '</button>',
+    'list'     => $list,
+    'next'     => $next,
+    'noDate'   => count(array_filter($active, fn($b) => !$b['p']['install_date'])),
+    'monthLabel' => MONTHS_FULL[(int) date('n')] . ' ' . date('Y'),
 ]);

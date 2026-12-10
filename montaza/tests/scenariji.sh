@@ -116,15 +116,15 @@ ok "samo izabrane stavke" "$(sql "SELECT GROUP_CONCAT(COALESCE(label, kind) ORDE
 act h.txt item_done "$(sql "SELECT id FROM project_items WHERE project_id=$G AND label='Giljotina'")"
 post v.txt "?p=izmeni&id=$G" -d "type=novi" --data-urlencode "customer_name=Giljotine $TAG" -d "city=Niš" --data-urlencode "works[]=Staklo" --data-urlencode "works[]=Pakovanje" >/dev/null
 ok "izmena: dodato Staklo, završena Giljotina ostaje" "$(sql "SELECT GROUP_CONCAT(COALESCE(label, kind) ORDER BY sort) FROM project_items WHERE project_id=$G")" "nalog,Staklo,Giljotina,pakovanje,montaza"
-has "kartica: Giljotina na traci" "$(page v.txt projekti | grep -A8 "Giljotine $TAG" | grep -c 'Giljotina: Završeno')"
+has "kartica: Giljotina označena kao urađena" "$(page v.txt projekti | grep -A8 "Giljotine $TAG" | grep -c 'chip green">✓ Giljotina')"
 G2=$(sql "SELECT id FROM projects WHERE customer_name='Giljotine $TAG'"); T=$(curl -s -b v.txt "$B/?p=izmeni&id=$G2" | tok)
 curl -s -b v.txt -c v.txt -o /dev/null "$B/?p=izmeni&id=$G2" --data-urlencode "_csrf=$T" -d "type=novi" --data-urlencode "customer_name=Giljotine $TAG" --data-urlencode "address=https://maps.app.goo.gl/abc123" -d "city=Niš" --data-urlencode "works[]=Staklo"
 has "adresa-link: Navigacija vodi na link" "$(page t.txt "projekat&id=$G2" | grep -c 'href="https://maps.app.goo.gl/abc123"')"
 ok "link se ne ispisuje kao adresa" "$(page t.txt "projekat&id=$G2" | grep -c '<span>https://maps')" "0"
 
 echo "9. Stare adrese vode na nove ekrane"
-ok "?p=danas → projekti" "$(curl -s -b t.txt "$B/?p=danas" | grep -c '<h1 class="h1">Projekti')" "1"
-ok "?p=plan → montaže" "$(curl -s -b t.txt "$B/?p=plan" | grep -c '<h1 class="h1">Montaže')" "1"
+ok "?p=danas → projekti" "$(curl -s -b t.txt "$B/?p=danas" | grep -c 'hero-label">Aktivni projekti')" "1"
+ok "?p=plan → montaže" "$(curl -s -b t.txt "$B/?p=plan" | grep -c 'hero-label">Montaže · ove nedelje')" "1"
 
 echo
 echo "Rezultat: $PASS prošlo, $FAIL palo"
