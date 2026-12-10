@@ -13,7 +13,7 @@ sql() { mysql --default-character-set=utf8mb4 -N "$DB" -e "$1"; }
 ok() { if [ "$2" = "$3" ]; then echo "  ✓ $1"; PASS=$((PASS+1)); else echo "  ✗ $1 — očekivano [$3], dobijeno [$2]"; FAIL=$((FAIL+1)); fi; }
 has() { if [ "$2" -gt 0 ]; then echo "  ✓ $1"; PASS=$((PASS+1)); else echo "  ✗ $1 — nije pronađeno"; FAIL=$((FAIL+1)); fi; }
 tok() { grep -o 'name="_csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//'; }
-login() { local T; T=$(curl -s -c "$1" "$B/?p=login" | tok); curl -s -b "$1" -c "$1" -o /dev/null "$B/?p=login" --data-urlencode "_csrf=$T" -d "username=$2&password=$3"; }
+login() { local T; T=$(curl -s -c "$1" "$B/?p=login" | tok); curl -s -b "$1" -c "$1" -o /dev/null "$B/?p=login" --data-urlencode "_csrf=$T" -d "pin=$3"; }
 csrf() { curl -s -b "$1" "$B/?p=projekti" | tok; }
 up() { curl -s -b "$1" "$B/api/upload.php" -H "X-CSRF-Token: $(csrf "$1")" -F "file=@$2" -F "type=${3:-foto}" | python3 -c 'import sys,json; print(json.load(sys.stdin)["id"])'; }
 act() { local c=$1 a=$2 id=$3; shift 3; curl -s -b "$c" -c "$c" -o /dev/null "$B/api/akcija.php" --data-urlencode "_csrf=$(csrf "$c")" -d "action=$a" -d "id=$id" --data-urlencode "back=/?p=projekti" "$@"; }
@@ -125,6 +125,25 @@ ok "link se ne ispisuje kao adresa" "$(page t.txt "projekat&id=$G2" | grep -c '<
 echo "9. Stare adrese vode na nove ekrane"
 ok "?p=danas → projekti" "$(curl -s -b t.txt "$B/?p=danas" | grep -c 'hero-label">Aktivni projekti')" "1"
 ok "?p=plan → montaže" "$(curl -s -b t.txt "$B/?p=plan" | grep -c 'hero-label">Montaže · ove nedelje')" "1"
+
+echo "10. Prijava samo PIN-om, pamti 30 dana"
+sql "DELETE FROM login_attempts"
+T=$(curl -s -c x.txt "$B/?p=login" | tok); curl -s -b x.txt -c x.txt -o lp.html "$B/?p=login" --data-urlencode "_csrf=$T" -d "pin=9999"
+has "pogrešan PIN → poruka" "$(grep -c 'Pogrešan PIN' lp.html)"
+T=$(curl -s -c y.txt "$B/?p=login" | tok); curl -s -b y.txt -c y.txt -o /dev/null -D h.txt "$B/?p=login" --data-urlencode "_csrf=$T" -d "pin=3333"
+has "tačan PIN → prijavljen (Steva)" "$(curl -s -b y.txt "$B/?p=projekti" | grep -c 'menu-who"><strong>Steva')"
+EXP=$(grep -i "set-cookie: mz_remember" h.txt | grep -oiE "expires=[^;]+" | head -1 | cut -d= -f2)
+ok "uređaj zapamćen 30 dana" "$(( ($(date -d "$EXP" +%s) - $(date +%s) + 3600) / 86400 ))" "30"
+curl -s -c z.txt -o /dev/null "$B/?p=login"; awk '$6=="mz_remember"' y.txt | sed 's/^#HttpOnly_//' > r.txt
+ok "posle zatvaranja (bez sesije) i dalje prijavljen" "$(curl -s -b r.txt "$B/?p=projekti" | grep -c 'menu-who"><strong>Steva')" "1"
+for i in 1 2 3 4 5; do T=$(curl -s -c q.txt "$B/?p=login" | tok); curl -s -b q.txt -c q.txt -o lp.html "$B/?p=login" --data-urlencode "_csrf=$T" -d "pin=0000"; done
+T=$(curl -s -c q.txt "$B/?p=login" | tok); curl -s -b q.txt -c q.txt -o lp.html "$B/?p=login" --data-urlencode "_csrf=$T" -d "pin=3333"
+has "posle 5 pogrešnih — pauza i za tačan PIN" "$(grep -c 'Sačekaj' lp.html)"
+sql "DELETE FROM login_attempts"
+OL=$(sql "SELECT id FROM users WHERE username='oliver'")
+T=$(curl -s -b v.txt "$B/?p=podesavanja" | tok); has "isti PIN kao neko drugi → odbijeno" "$(curl -s -b v.txt -c v.txt "$B/?p=podesavanja" --data-urlencode "_csrf=$T" -d "action=update_user&id=$OL&name=Oliver&role=hala&active=1&password=3333" | grep -c 'Taj PIN već koristi')"
+T=$(curl -s -c w.txt "$B/?p=login" | tok); curl -s -b w.txt -c w.txt -o /dev/null "$B/?p=login" --data-urlencode "_csrf=$T" -d "pin=2222"
+has "Oliverov PIN nepromenjen" "$(curl -s -b w.txt "$B/?p=projekti" | grep -c 'menu-who"><strong>Oliver')"
 
 echo
 echo "Rezultat: $PASS prošlo, $FAIL palo"

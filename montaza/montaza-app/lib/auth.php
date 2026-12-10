@@ -135,6 +135,72 @@ function attempt_login(string $username, string $password, bool $remember): ?str
     return null;
 }
 
+// ── Prijava samo PIN-om ─────────────────────────────────────
+// Korisnik se prepoznaje po PIN-u (PIN-ovi su jedinstveni). Prijava uvek pamti uređaj 30 dana
+// (rok se obnavlja pri svakom otvaranju). Zaštita: 5 pogrešnih po uređaju/IP za 15 min, 20 za dan;
+// ako ukupno stigne PIN_GLOBAL_TRIES pogrešnih za sat, nove prijave staju na sat i vlasnik dobija poruku.
+
+const PIN_GLOBAL_TRIES = 40;
+
+function pin_valid_format(string $pin): bool
+{
+    return (bool) preg_match('/^\d{4,8}$/', $pin);
+}
+
+/** Korisnik (aktivan) sa ovim PIN-om, ili null. $exceptId: preskoči tog korisnika (provera jedinstvenosti). */
+function user_by_pin(string $pin, int $exceptId = 0): ?array
+{
+    foreach (q_all('SELECT id, name, password_hash, active FROM users WHERE active = 1 AND id <> ?', [$exceptId]) as $u) {
+        if (password_verify($pin, $u['password_hash'])) {
+            return $u;
+        }
+    }
+    return null;
+}
+
+function pin_block_reason(string $ip): ?string
+{
+    $w = 'created_at > (NOW() - INTERVAL ' . LOGIN_WINDOW_MIN . ' MINUTE)';
+    if ((int) q_val("SELECT COUNT(*) FROM login_attempts WHERE ip = ? AND $w", [$ip]) >= LOGIN_MAX_TRIES) {
+        return 'Previše pogrešnih pokušaja. Sačekaj ' . LOGIN_WINDOW_MIN . ' minuta.';
+    }
+    if ((int) q_val('SELECT COUNT(*) FROM login_attempts WHERE ip = ? AND created_at > (NOW() - INTERVAL 1 DAY)', [$ip]) >= LOGIN_DAY_TRIES) {
+        return 'Previše pogrešnih pokušaja danas. Pokušaj sutra ili javi vlasniku.';
+    }
+    if ((int) q_val('SELECT COUNT(*) FROM login_attempts WHERE created_at > (NOW() - INTERVAL 1 HOUR)') >= PIN_GLOBAL_TRIES) {
+        return 'Prijava je privremeno zaustavljena zbog mnogo pogrešnih pokušaja. Pokušaj za sat vremena.';
+    }
+    return null;
+}
+
+/** Vraća null ako je uspešno, inače poruku greške. */
+function attempt_pin_login(string $pin): ?string
+{
+    $ip = client_ip();
+    if ($block = pin_block_reason($ip)) {
+        return $block;
+    }
+    $pin = trim($pin);
+    $user = pin_valid_format($pin) ? user_by_pin($pin) : null;
+    if (!$user) {
+        q('INSERT INTO login_attempts (ip, username) VALUES (?, ?)', [$ip, 'pin']);
+        $global = (int) q_val('SELECT COUNT(*) FROM login_attempts WHERE created_at > (NOW() - INTERVAL 1 HOUR)');
+        if ($global === PIN_GLOBAL_TRIES) {
+            notify(['vlasnik'], 'Montaža: ' . PIN_GLOBAL_TRIES . ' pogrešnih PIN-ova za sat — nove prijave su zaustavljene na sat vremena. Već prijavljeni telefoni rade normalno.');
+        }
+        return 'Pogrešan PIN.';
+    }
+    if (password_needs_rehash($user['password_hash'], PASSWORD_DEFAULT)) {
+        q('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($pin, PASSWORD_DEFAULT), $user['id']]);
+    }
+    q('DELETE FROM login_attempts WHERE ip = ? OR created_at < (NOW() - INTERVAL 2 DAY)', [$ip]);
+    session_regenerate_id(true);
+    $_SESSION['uid'] = (int) $user['id'];
+    remember_issue((int) $user['id']);
+    log_activity('login');
+    return null;
+}
+
 function logout(): void
 {
     if (!empty($_COOKIE[REMEMBER_COOKIE])) {

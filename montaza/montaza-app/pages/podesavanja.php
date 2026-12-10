@@ -55,13 +55,20 @@ if (is_post()) {
 
         case 'add_user':
             $name = trim((string) ($_POST['name'] ?? ''));
-            $username = mb_strtolower(trim((string) ($_POST['username'] ?? '')));
             $role = (string) ($_POST['role'] ?? '');
-            $pass = (string) ($_POST['password'] ?? '');
-            if ($name === '' || !preg_match('/^[a-z0-9._-]{3,50}$/', $username) || !isset(ROLE_LABELS[$role]) || mb_strlen($pass) < PASSWORD_MIN) {
-                $errors[] = 'Popuni ime, korisničko ime (3–50: mala slova, brojevi, . _ -), ulogu i lozinku (min. ' . PASSWORD_MIN . ').';
-            } elseif (q_val('SELECT 1 FROM users WHERE username = ?', [$username])) {
-                $errors[] = 'Korisničko ime već postoji.';
+            $pass = trim((string) ($_POST['password'] ?? ''));
+            // korisničko ime se pravi samo (prijava je PIN-om)
+            $base = trim(preg_replace('/[^a-z0-9]+/', '.', strtolower(iconv('UTF-8', 'ASCII//TRANSLIT', $name) ?: 'korisnik')), '.') ?: 'korisnik';
+            $username = $base;
+            for ($i = 2; q_val('SELECT 1 FROM users WHERE username = ?', [$username]); $i++) {
+                $username = $base . $i;
+            }
+            if ($name === '' || !isset(ROLE_LABELS[$role])) {
+                $errors[] = 'Popuni ime i ulogu.';
+            } elseif (!pin_valid_format($pass)) {
+                $errors[] = 'PIN mora imati 4 do 8 cifara.';
+            } elseif (user_by_pin($pass)) {
+                $errors[] = 'Taj PIN već koristi neko drugi — izaberi drugi.';
             } else {
                 q('INSERT INTO users (name, username, password_hash, role, telegram_chat_id) VALUES (?, ?, ?, ?, ?)',
                     [$name, $username, password_hash($pass, PASSWORD_DEFAULT), $role, $chat($_POST['telegram_chat_id'] ?? '')]);
@@ -86,17 +93,20 @@ if (is_post()) {
                 break;
             }
             q('UPDATE users SET name = ?, role = ?, active = ?, telegram_chat_id = ? WHERE id = ?', [$name, $role, $active, $chatId ?: null, $u['id']]);
-            $pass = (string) ($_POST['password'] ?? '');
+            $pass = trim((string) ($_POST['password'] ?? ''));
             if ($pass !== '') {
-                if (mb_strlen($pass) < PASSWORD_MIN) {
-                    $errors[] = 'Nova lozinka mora imati bar ' . PASSWORD_MIN . ' znaka.';
+                if (!pin_valid_format($pass)) {
+                    $errors[] = 'PIN mora imati 4 do 8 cifara.';
+                    break;
+                }
+                if (user_by_pin($pass, (int) $u['id'])) {
+                    $errors[] = 'Taj PIN već koristi neko drugi — izaberi drugi.';
                     break;
                 }
                 q('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($pass, PASSWORD_DEFAULT), $u['id']]);
                 if (!$self) {
                     q('DELETE FROM auth_tokens WHERE user_id = ?', [$u['id']]); // odjavi ga sa svih telefona
                 }
-                q('DELETE FROM login_attempts WHERE username = ?', [$u['username']]); // otključaj nalog
             }
             if (!$active) {
                 q('DELETE FROM auth_tokens WHERE user_id = ?', [$u['id']]);
@@ -106,8 +116,8 @@ if (is_post()) {
             break;
 
         case 'unlock':
-            q('DELETE FROM login_attempts WHERE username = ?', [(string) ($_POST['username'] ?? '')]);
-            flash('ok', 'Nalog je otključan.');
+            q('DELETE FROM login_attempts');
+            flash('ok', 'Prijava je otključana za sve.');
             break;
 
         case 'test_telegram':
@@ -139,11 +149,13 @@ if (!empty($_GET['chats']) && setting('telegram_bot_token')) {
     }
 }
 
+$fails = (int) q_val('SELECT COUNT(*) FROM login_attempts WHERE created_at > NOW() - INTERVAL 1 DAY');
 $users = q_all("SELECT u.*, (SELECT COUNT(*) FROM login_attempts a WHERE a.username = u.username AND a.created_at > NOW() - INTERVAL 1 DAY) AS fails,
                        (SELECT COUNT(*) FROM push_subscriptions s WHERE s.user_id = u.id) AS phones
                 FROM users u ORDER BY active DESC, FIELD(role, 'vlasnik', 'hala', 'teren'), name");
 
 view('podesavanja', [
+    'fails'        => $fails,
     'title'        => 'Podešavanja',
     'tab'          => 'podesavanja',
     'user'         => $user,

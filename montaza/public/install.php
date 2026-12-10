@@ -195,6 +195,7 @@ if ($count > 0) {
 if (is_post()) {
     csrf_check();
     $seen = [];
+    $pins = [];
     foreach ($roles as $r) {
         $u = $input[$r];
         $label = ROLE_LABELS[$r];
@@ -207,9 +208,12 @@ if (is_post()) {
             $errors[] = "$label: korisničko ime je već upotrebljeno.";
         }
         $seen[$u['username']] = true;
-        if (mb_strlen($u['password']) < PASSWORD_MIN) {
-            $errors[] = "$label: lozinka mora imati bar " . PASSWORD_MIN . ' znaka.';
+        if (!preg_match('/^\d{4,8}$/', $u['password'])) {
+            $errors[] = "$label: PIN mora imati 4 do 8 cifara.";
+        } elseif (isset($pins[$u['password']])) {
+            $errors[] = "$label: PIN je već upotrebljen — svako mora imati svoj.";
         }
+        $pins[$u['password']] = true;
     }
     if (!$errors) {
         db()->beginTransaction();
@@ -240,7 +244,7 @@ $body = '';
 foreach ($errors as $er) {
     $body .= '<div class="alert warn">' . h($er) . '</div>';
 }
-$body .= '<p class="muted">Baza je spremna. Napravi naloge — lozinku (' . PASSWORD_MIN . ' cifre) svako upisuje sam.</p>
+$body .= '<p class="muted">Baza je spremna. Napravi naloge — PIN (4 cifre, svako svoj) — njime se prijavljuje.</p>
 <form method="post" autocomplete="off" class="stack">' . csrf_field();
 foreach ($roles as $r) {
     $body .= '<fieldset class="card"><legend class="mono label">' . h(mb_strtoupper(ROLE_LABELS[$r])) . '</legend>

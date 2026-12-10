@@ -10,8 +10,7 @@ $tgOn = $token !== '';
         <details class="rcard user-card<?= $u['active'] ? '' : ' off' ?>">
             <summary>
                 <span><strong><?= e($u['name']) ?><?= $self ? ' (ti)' : '' ?></strong>
-                    <span class="mono small muted"><?= e($u['username']) ?> · <?= e(mb_strtoupper(ROLE_LABELS[$u['role']])) ?><?= (int) $u['phones'] ? ' · OBAVEŠTENJA (' . (int) $u['phones'] . ')' : '' ?><?= $u['telegram_chat_id'] ? ' · TELEGRAM' : '' ?><?= $u['active'] ? '' : ' · NEAKTIVAN' ?></span>
-                    <?php if ((int) $u['fails'] >= 5): ?><span class="small warn"><?= (int) $u['fails'] ?> pogrešnih lozinki u 24h</span><?php endif; ?>
+                    <span class="small muted"><?= e(mb_strtoupper(ROLE_LABELS[$u['role']])) ?><?= (int) $u['phones'] ? ' · OBAVEŠTENJA (' . (int) $u['phones'] . ')' : '' ?><?= $u['telegram_chat_id'] ? ' · TELEGRAM' : '' ?><?= $u['active'] ? '' : ' · NEAKTIVAN' ?></span>
                 </span><?= icon('chevron') ?>
             </summary>
             <form class="stack pad" method="post" action="<?= e(url('podesavanja')) ?>">
@@ -24,18 +23,12 @@ $tgOn = $token !== '';
                         <select class="input" name="role"><?php foreach (ROLE_LABELS as $k => $l): ?><option value="<?= $k ?>"<?= $u['role'] === $k ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
                 <?php endif; ?>
                 <label class="field"><span>Telegram chat ID</span><input class="input mono" name="telegram_chat_id" value="<?= e($u['telegram_chat_id']) ?>" inputmode="numeric" placeholder="npr. 123456789"></label>
-                <label class="field"><span>Nova lozinka (prazno = bez promene)</span><input class="input" type="password" name="password" autocomplete="new-password" minlength="<?= PASSWORD_MIN ?>"></label>
+                <label class="field"><span>Novi PIN (prazno = bez promene)</span><input class="input" type="password" name="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password"></label>
                 <?php if (!$self): ?>
                     <label class="check"><input type="checkbox" name="active" value="1"<?= $u['active'] ? ' checked' : '' ?>><span class="box"></span><span>Aktivan (može da se prijavi)</span></label>
                 <?php endif; ?>
                 <button class="btn primary block" type="submit">Sačuvaj</button>
             </form>
-            <?php if ((int) $u['fails'] >= 5): ?>
-                <form class="pad" method="post" action="<?= e(url('podesavanja')) ?>">
-                    <?= csrf_field() ?><input type="hidden" name="action" value="unlock"><input type="hidden" name="username" value="<?= e($u['username']) ?>">
-                    <button class="btn ghost block" type="submit">Otključaj nalog</button>
-                </form>
-            <?php endif; ?>
             <?php if ($tgOn && $u['telegram_chat_id']): ?>
                 <form class="pad" method="post" action="<?= e(url('podesavanja')) ?>">
                     <?= csrf_field() ?><input type="hidden" name="action" value="test_telegram"><input type="hidden" name="chat_id" value="<?= e($u['telegram_chat_id']) ?>">
@@ -45,15 +38,22 @@ $tgOn = $token !== '';
         </details>
     <?php endforeach; ?>
 
+    <?php if ($fails > 0): ?>
+        <form class="card row-between" method="post" action="<?= e(url('podesavanja')) ?>">
+            <?= csrf_field() ?><input type="hidden" name="action" value="unlock">
+            <span><strong><?= $fails ?> pogrešnih PIN-ova</strong> u poslednja 24 sata<br><span class="small muted">Ako se neko zaključao, otključaj ovde.</span></span>
+            <button class="btn sm" type="submit">Otključaj prijavu</button>
+        </form>
+    <?php endif; ?>
+
     <details class="rcard">
         <summary><span><strong>+ Dodaj korisnika</strong><span class="muted small">npr. još jedan majstor na terenu</span></span><?= icon('chevron') ?></summary>
         <form class="stack pad" method="post" action="<?= e(url('podesavanja')) ?>">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="add_user">
             <label class="field"><span>Ime</span><input class="input" name="name" required></label>
-            <label class="field"><span>Korisničko ime</span><input class="input" name="username" autocapitalize="none" required></label>
             <label class="field"><span>Uloga</span><select class="input" name="role"><?php foreach (ROLE_LABELS as $k => $l): ?><option value="<?= $k ?>"<?= $k === 'teren' ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
-            <label class="field"><span>Lozinka (min. <?= PASSWORD_MIN ?>)</span><input class="input" type="password" name="password" autocomplete="new-password" required></label>
+            <label class="field"><span>PIN (4–8 cifara, svako ima svoj)</span><input class="input" type="password" name="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" required></label>
             <label class="field"><span>Telegram chat ID (opciono)</span><input class="input mono" name="telegram_chat_id" inputmode="numeric"></label>
             <button class="btn primary block" type="submit">Dodaj</button>
         </form>

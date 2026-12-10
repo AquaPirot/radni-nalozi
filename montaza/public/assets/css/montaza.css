@@ -409,3 +409,4 @@ a.list-row:hover { background: var(--surface-2); }
 }
 details.card > summary > span { display: inline-flex; align-items: center; gap: 8px; }
 details.card > summary > span .ic { display: inline-block; }
+.pin-input { text-align: center; font-size: 28px; font-weight: 900; letter-spacing: .5em; min-height: 60px; padding-left: calc(14px + .5em); }

@@ -1,4 +1,4 @@
-<?php /** @var ?string $error  @var string $username */ ?>
+<?php /** @var ?string $error */ ?>
 <!doctype html>
 <html lang="sr">
 <head>
@@ -27,18 +27,12 @@
         <div class="alert warn" role="alert"><?= e($error) ?></div>
     <?php endif; ?>
 
-    <form method="post" action="<?= e(url('login')) ?>" class="stack">
+    <form method="post" action="<?= e(url('login')) ?>" class="stack" autocomplete="off">
         <?= csrf_field() ?>
-        <label class="field"><span>Korisničko ime</span>
-            <input class="input" name="username" value="<?= e($username) ?>" autocomplete="username" autocapitalize="none" autocorrect="off" required autofocus></label>
-        <label class="field"><span>Lozinka</span>
-            <input class="input" type="password" name="password" autocomplete="current-password" required></label>
-        <label class="check">
-            <input type="checkbox" name="remember" value="1" checked>
-            <span class="box"></span>
-            <span>Zapamti me 30 dana</span>
-        </label>
-        <button class="btn primary block" type="submit">Prijavi se</button>
+        <label class="field"><span>Unesi svoj PIN</span>
+            <input class="input pin-input" type="password" name="pin" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="current-password" required autofocus aria-label="PIN"></label>
+        <button class="btn primary block" type="submit">Uđi</button>
+        <p class="small muted center">Telefon ostaje prijavljen 30 dana.</p>
     </form>
 </main>
 <script src="<?= e(asset('js/montaza.js')) ?>" defer></script>
